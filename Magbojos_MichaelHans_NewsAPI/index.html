@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Guardian News</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 20px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .card { border: 1px solid #ddd; padding: 10px; margin: 8px 0; display: flex; gap: 10px; }
+    .card img { width: 120px; height: 80px; object-fit: cover; }
+    .muted { color: #555; font-size: 12px; }
+    .star { cursor: pointer; font-size: 18px; border: none; background: none; padding: 0 6px; }
+  </style>
+</head>
+<body>
+  <h1>Guardian News</h1>
+
+
+  <div class="row">
+    <input id="q" type="search" placeholder="Search (press Enter)" />
+    <select id="section">
+      <option value="">All sections</option>
+      <option value="world">World</option>
+      <option value="technology">Technology</option>
+      <option value="sport">Sport</option>
+      <option value="business">Business</option>
+      <option value="science">Science</option>
+      <option value="culture">Culture</option>
+    </select>
+    <button id="refresh">Refresh</button>
+  </div>
+
+
+  <p id="status" class="muted"></p>
+
+
+  <div class="row" id="bonusControls">
+    <label><input type="checkbox" id="showSummaries" /> Show summaries</label>
+  </div>
+
+
+  <div id="news"></div>
+
+
+  <div class="row">
+    <button id="prev" disabled>Prev</button>
+    <button id="next" disabled>Next</button>
+    <span id="pageInfo" class="muted"></span>
+  </div>
+
+
+  <script>  
+  const API_BASE = "https://content.guardianapis.com/search";
+  const API_KEY  = "test"; // replace with your own for higher limits
+  const PAGE_SIZE = 5;
+
+
+  // App state: current query, section, page, total pages, and loading flag
+  const state = { q: "", section: "", page: 1, pages: 1, loading: false };
+
+
+  // Elements
+  const el = {
+    news: document.getElementById("news"),
+    status: document.getElementById("status"),
+    prev: document.getElementById("prev"),
+    next: document.getElementById("next"),
+    pageInfo: document.getElementById("pageInfo"),
+    q: document.getElementById("q"),
+    section: document.getElementById("section"),
+    refresh: document.getElementById("refresh"),
+    showSummaries: document.getElementById("showSummaries"), // used in Part 9
+  };
+
+
+  // Build the request URL from state (query, section, page)
+  function buildUrl() {
+    const p = new URLSearchParams({
+      "api-key": API_KEY,
+      "page-size": PAGE_SIZE.toString(),
+      "page": state.page.toString(),
+      "order-by": "newest",
+      "show-fields": "thumbnail", // Part 9 will adjust this
+    });
+    if (state.q) p.set("q", state.q);
+    if (state.section) p.set("section", state.section);
+    return `${API_BASE}?${p.toString()}`;
+  }
+
+
+  function render(results) {
+    el.news.innerHTML = results.length ? "" : "<p>No results.</p>";
+    results.forEach(item => {
+      const img = (item.fields && item.fields.thumbnail) || "https://via.placeholder.com/120x80?text=No+Image";
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <img src="${img}" alt="">
+        <div>
+          <a href="${item.webUrl}" target="_blank">${item.webTitle}</a>
+          <div class="muted">${item.sectionName || "News"}</div>
+        </div>
+      `;
+      el.news.appendChild(card);
+    });
+
+
+    // Pagination UI
+    el.prev.disabled = state.page <= 1;
+    el.next.disabled = state.page >= state.pages;
+    el.pageInfo.textContent = `Page ${state.page} of ${state.pages}`;
+  }
+
+
+  function showErrorRetry() {
+    el.news.innerHTML = "";
+    const p = document.createElement("p");
+    p.textContent = "Failed to load. ";
+    const b = document.createElement("button");
+    b.textContent = "Retry";
+    b.onclick = fetchNews;
+    p.appendChild(b);
+    el.news.appendChild(p);
+  }
+
+
+  async function fetchNews() {
+    if (state.loading) return;
+    state.loading = true;
+    el.status.textContent = "Loading...";
+    el.news.innerHTML = "";
+
+
+    try {
+      const res = await fetch(buildUrl());
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const rsp = data.response || {};
+      state.pages = rsp.pages || 1;
+      render(rsp.results || []);
+      el.status.textContent = (rsp.total || 0) + " result(s)";
+    } catch (e) {
+      console.error(e);
+      el.status.textContent = "Failed to load. Try again.";
+      showErrorRetry();
+    } finally {
+      state.loading = false;
+    }
+  }
+
+
+  // Initial load
+  fetchNews();
+
+  </script>
+</body>
+</html>
